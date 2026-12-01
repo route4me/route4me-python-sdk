@@ -19,6 +19,7 @@ Usage::
     Route4MeConfig.redact_urls = False      # debugging only -- see the warning
 """
 
+import math
 
 #: Sentinel for "the caller did not supply this", so that an explicit ``None``
 #: can carry its own meaning (for ``timeout``, "wait forever").
@@ -142,6 +143,17 @@ def resolve(per_call, per_client, config_attr):
     return getattr(Route4MeConfig, config_attr)
 
 
+def _timeout_seconds(value, label):
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        try:
+            seconds = float(value)
+        except OverflowError as exc:
+            raise ValueError(f"{label} must be representable as finite seconds") from exc
+        if math.isfinite(seconds) and seconds > 0:
+            return seconds
+    raise ValueError(f"{label} must be positive and finite, got {value!r}")
+
+
 def normalize_timeout(value):
     """Validate and normalise a timeout into something ``requests`` accepts.
 
@@ -151,7 +163,7 @@ def normalize_timeout(value):
     * a number -- applied to both the connect and read phases
     * a 2-sequence -- ``(connect, read)``
 
-    Numbers must be positive; ``bool`` is rejected.
+    Numbers must be finite and positive; ``bool`` is rejected.
 
     :param value: the timeout to check.
     :return: ``None``, a ``float``, or a ``(connect, read)`` tuple of floats.
@@ -161,17 +173,12 @@ def normalize_timeout(value):
     if value is None:
         return None
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        if value <= 0:
-            raise ValueError(f"timeout must be positive, got {value!r}")
-        return float(value)
+        return _timeout_seconds(value, "timeout")
     if isinstance(value, (tuple, list)):
         if len(value) != 2:
             raise ValueError(f"a timeout sequence must be (connect, read), got {value!r}")
         connect, read = value
-        for part in (connect, read):
-            if not isinstance(part, (int, float)) or isinstance(part, bool) or part <= 0:
-                raise ValueError(f"timeout components must be positive numbers, got {value!r}")
-        return (float(connect), float(read))
+        return (_timeout_seconds(connect, "timeout components"), _timeout_seconds(read, "timeout components"))
     raise ValueError(f"timeout must be None, a number, or a (connect, read) pair; got {value!r}")
 
 
