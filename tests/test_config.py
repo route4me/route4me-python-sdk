@@ -67,6 +67,12 @@ class TestNormalizeTimeout:
         with pytest.raises(ValueError, match="positive"):
             normalize_timeout(bad)
 
+    @pytest.mark.parametrize("bad", [float("nan"), float("inf"), float("-inf"), 10**400])
+    def test_timeouts_must_be_finite_as_seconds(self, bad):
+        for value in (bad, (bad, 1), [1, bad]):
+            with pytest.raises(ValueError, match="finite"):
+                normalize_timeout(value)
+
     @pytest.mark.parametrize("bad", [(1,), (1, 2, 3), ()])
     def test_wrong_length_sequences_are_rejected(self, bad):
         with pytest.raises(ValueError, match="connect, read"):
@@ -105,6 +111,12 @@ class TestResolveTimeout:
         monkeypatch.setattr(Route4MeConfig, "timeout", 42)
 
         assert resolve_timeout(UNSET, UNSET) == 42.0
+
+    def test_only_the_effective_timeout_is_validated(self, monkeypatch):
+        monkeypatch.setattr(Route4MeConfig, "timeout", float("nan"))
+        assert resolve_timeout(UNSET, 2) == 2.0
+        with pytest.raises(ValueError, match="finite"):
+            resolve_timeout(UNSET, UNSET)
 
     def test_it_falls_back_to_the_shipped_default(self):
         assert resolve_timeout(UNSET, UNSET) == DEFAULT_TIMEOUT

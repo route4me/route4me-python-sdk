@@ -164,6 +164,34 @@ class TestValidation:
             target.metric(value)
 
 
+@pytest.mark.parametrize(
+    ("name", "valid", "invalid"),
+    [
+        ("uturn", 2, 1.5),
+        ("uturn", 1, "1"),
+        ("uturn", 2, True),
+        ("algorithm_type", 1, 1.0),
+        ("dm", 3, True),
+        ("distance_unit", DISTANCE_UNIT.MI, []),
+        ("route_path_output", "Points", {}),
+        ("format", "json", []),
+        ("device_type", "web", {}),
+    ],
+)
+def test_rejected_route_option_preserves_request(client, name, valid, invalid):
+    resource = client.optimization
+    resource.validate_params(**{name: valid})
+    params = dict(resource.params)
+    route_options = dict(resource.data["parameters"])
+
+    with pytest.raises(ParamValueException) as caught:
+        resource.validate_params(**{name: invalid})
+
+    assert caught.value.param == name
+    assert resource.params == params
+    assert resource.data["parameters"] == route_options
+
+
 class TestExceptionContents:
     def test_exception_carries_the_wire_name_and_message(self, target):
         with pytest.raises(ParamValueException) as excinfo:
