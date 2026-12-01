@@ -28,6 +28,7 @@ idempotent verbs are retried. See :data:`RETRYABLE_METHODS`.
 """
 
 import logging
+import math
 import random
 import threading
 import time
@@ -87,7 +88,7 @@ def parse_retry_after(value):
 
     :param value: the header value, or ``None`` when the header is absent.
     :return: the delay in seconds, at most :data:`MAX_RETRY_AFTER`, or
-        ``None`` when the value is missing, negative or not a number.
+        ``None`` when the value is absent or cannot represent a finite, nonnegative delay.
     """
     if not value:
         return None
@@ -95,7 +96,7 @@ def parse_retry_after(value):
         seconds = float(str(value).strip())
     except (TypeError, ValueError):
         return None
-    if seconds < 0:
+    if not math.isfinite(seconds) or seconds < 0:
         return None
     return min(seconds, MAX_RETRY_AFTER)
 
