@@ -21,6 +21,7 @@ Usage::
 
 import math
 
+
 #: Sentinel for "the caller did not supply this", so that an explicit ``None``
 #: can carry its own meaning (for ``timeout``, "wait forever").
 class _Unset:
