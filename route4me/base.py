@@ -5,7 +5,7 @@ import json
 
 from route4me.utils import is_valid_datetime
 
-from ._fields import ValidatedField
+from ._fields import ValidatedField, _is_choice
 from .advanced_constraint import AdvancedConstraint
 from .bundling import Bundling
 from .constants import (
@@ -187,7 +187,7 @@ class Base:
             ``FORMAT.JSON``.
         :raise ParamValueException: when the value is not a ``FORMAT`` value.
         """
-        if set_format in FORMAT.reverse_mapping:
+        if _is_choice(set_format, FORMAT.reverse_mapping):
             self._copy_param({"format": set_format})
         else:
             raise ParamValueException("format", "Must be CSV, SERIALIZED, XML or JSON")
@@ -215,7 +215,7 @@ class Base:
         :raise ParamValueException: when the value is not a ``DEVICE_TYPE``
             value.
         """
-        if device_type in DEVICE_TYPE.reverse_mapping:
+        if _is_choice(device_type, DEVICE_TYPE.reverse_mapping):
             getattr(self, f"_copy_{target}")({"device_type": device_type})
         else:
             raise ParamValueException(
