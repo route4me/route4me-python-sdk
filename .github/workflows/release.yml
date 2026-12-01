@@ -42,10 +42,21 @@ jobs:
       - name: Check metadata
         run: twine check --strict dist/*
 
+      - name: Create and validate the release SBOM
+        uses: ./.github/actions/release-sbom
+        with:
+          mode: create
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: distributions
           path: dist/
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-sbom
+          path: release-assets/route4me.cdx.json
+          if-no-files-found: error
 
   publish:
     name: Publish to PyPI
@@ -79,7 +90,24 @@ jobs:
           name: distributions
           path: dist/
 
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-sbom
+          path: release-assets/
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify the downloaded release assets
+        uses: ./.github/actions/release-sbom
+        with:
+          mode: verify
+
       - uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
-          files: dist/*
+          files: |
+            dist/*
+            release-assets/route4me.cdx.json
+          fail_on_unmatched_files: true
           generate_release_notes: true

@@ -38,3 +38,15 @@ Their impact on SDK traffic is limited:
 - the decompression advisories need a malicious server.
 
 Still, upgrade to Python 3.10 or later where you can. Support for 3.9 will be dropped in a future minor release.
+
+## Verify release artifacts
+
+Download `route4me.cdx.json`, the wheel and the source distribution from the same [GitHub release](https://github.com/route4me/route4me-python-sdk/releases). The CycloneDX 1.6 document names the release and records each distribution's filename and SHA-256. PyPI also provides [publication attestations](https://docs.pypi.org/attestations/) for distributions published through Trusted Publishing.
+
+From the download directory, verify both files with `jq` and GNU `sha256sum`:
+
+```sh
+jq -r '.components[] | .name as $file | .hashes[] | select(.alg == "SHA-256") | "\(.content)  \($file)"' route4me.cdx.json | sha256sum --check
+```
+
+Each file component reports the `Requires-Python`, `Provides-Extra` and `Requires-Dist` fields from that archive's packaging metadata. These declarations preserve environment markers, requested dependency extras and optional SDK extras. An installer resolves them for the consumer's environment. Only the release archives have content hashes in this inventory.

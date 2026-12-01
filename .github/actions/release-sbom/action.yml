@@ -1,0 +1,17 @@
+name: Release SBOM
+description: Create or verify the CycloneDX document against the two built distributions
+inputs:
+  mode:
+    description: Use create for newly built assets or verify for downloaded assets
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install release validation tooling
+      shell: bash
+      run: python -m pip install 'cyclonedx-python-lib[json-validation]==11.14.0' 'packaging==26.4'
+    - name: Verify release SBOM offline
+      shell: bash
+      env:
+        SBOM_MODE: ${{ inputs.mode }}
+      run: python "$GITHUB_ACTION_PATH/sbom.py" "$SBOM_MODE" dist release-assets/route4me.cdx.json

@@ -165,6 +165,14 @@ jobs:
       - name: Check metadata
         run: twine check --strict dist/*
 
+      - name: Create and validate the release SBOM
+        uses: ./.github/actions/release-sbom
+        with:
+          mode: create
+
+      - name: Test release SBOM verification
+        run: python -m unittest discover -s .github/actions/release-sbom
+
       - name: Verify the wheel imports and keeps its public surface
         run: |
           python -m venv /tmp/verify
