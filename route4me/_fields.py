@@ -2,6 +2,21 @@
 
 from .exceptions import ParamValueException
 
+
+def _is_choice(value, choices):
+    """Match an option's value and wire type without hashing caller input."""
+    if isinstance(value, bool):
+        return any(value is choice for choice in choices)
+    return any(isinstance(value, type(choice)) and value == choice for choice in choices)
+
+
+def _in_integer_range(field, value):
+    if not isinstance(value, int) or isinstance(value, bool):
+        return False
+    low, high = field.valid_range
+    return low <= value <= high
+
+
 #: How each ``vtype`` validates a value. An unknown ``vtype`` accepts anything.
 _CHECKS = {
     str: lambda field, value: isinstance(value, str),
@@ -9,9 +24,9 @@ _CHECKS = {
     "numeric": lambda field, value: isinstance(value, (int, float)),
     "number": lambda field, value: isinstance(value, (int, float)) and not isinstance(value, bool),
     "boolish": lambda field, value: isinstance(value, int) and 0 <= value <= 1,
-    "enum": lambda field, value: value in field.enum_cls.reverse_mapping,
-    "oneof": lambda field, value: value in field.valid_values,
-    "range": lambda field, value: field.valid_range[0] <= value <= field.valid_range[1],
+    "enum": lambda field, value: _is_choice(value, field.enum_cls.reverse_mapping),
+    "oneof": lambda field, value: _is_choice(value, field.valid_values),
+    "range": _in_integer_range,
 }
 
 
@@ -35,7 +50,7 @@ class ValidatedField:
     :param enum_cls: for ``"enum"``: a type built by
         :func:`~route4me.constants.enum`; valid values are its member values.
     :param valid_values: for ``"oneof"``: the accepted values.
-    :param valid_range: for ``"range"``: inclusive ``(low, high)`` bounds.
+    :param valid_range: for ``"range"``: inclusive integer ``(low, high)`` bounds.
     """
 
     def __init__(self, name, vtype, target, error_msg, *, enum_cls=None, valid_values=None, valid_range=None):
