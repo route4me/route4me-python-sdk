@@ -205,3 +205,65 @@ jobs:
         with:
           name: distributions
           path: dist/
+
+  api-compatibility:
+    name: Released API compatibility report
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distributions
+          path: dist/
+
+      - name: Test the comparison with offline fixtures
+        run: python -m unittest discover -s .github/api-compatibility -p 'test_*.py' -v
+
+      - name: Prepare isolated installed distributions
+        run: |
+          mkdir -p "$RUNNER_TEMP/api-compatibility/baseline" api-compatibility-report
+          python -m pip download --no-deps --require-hashes \
+            -r .github/api-compatibility/requirements-baseline.txt \
+            -d "$RUNNER_TEMP/api-compatibility/baseline"
+          python -m venv "$RUNNER_TEMP/api-compatibility/candidate-env"
+          python -m venv "$RUNNER_TEMP/api-compatibility/baseline-env"
+          "$RUNNER_TEMP/api-compatibility/candidate-env/bin/python" -m pip install dist/*.whl
+          "$RUNNER_TEMP/api-compatibility/candidate-env/bin/python" -m pip freeze --exclude route4me \
+            > api-compatibility-report/runtime-requirements.txt
+          "$RUNNER_TEMP/api-compatibility/baseline-env/bin/python" -m pip install \
+            -r api-compatibility-report/runtime-requirements.txt
+          "$RUNNER_TEMP/api-compatibility/baseline-env/bin/python" -m pip install --no-deps \
+            "$RUNNER_TEMP"/api-compatibility/baseline/*.whl
+          cp .github/api-compatibility/baseline.json api-compatibility-report/baseline-pin.json
+
+      # Run outside the checkout so imports come from the installed wheels.
+      # Snapshot collection disables sockets before importing either SDK.
+      - name: Compare the installed public APIs (reporting mode)
+        working-directory: ${{ runner.temp }}
+        run: |
+          SCRIPT="$GITHUB_WORKSPACE/.github/api-compatibility/compare_api.py"
+          REPORT="$GITHUB_WORKSPACE/api-compatibility-report"
+          "$RUNNER_TEMP/api-compatibility/baseline-env/bin/python" "$SCRIPT" snapshot \
+            --artifact "$RUNNER_TEMP"/api-compatibility/baseline/*.whl \
+            --pin "$GITHUB_WORKSPACE/.github/api-compatibility/baseline.json" \
+            --output "$REPORT/baseline.json"
+          "$RUNNER_TEMP/api-compatibility/candidate-env/bin/python" "$SCRIPT" snapshot \
+            --artifact "$GITHUB_WORKSPACE"/dist/*.whl \
+            --baseline "$REPORT/baseline.json" --output "$REPORT/candidate.json"
+          python "$SCRIPT" compare "$REPORT/baseline.json" "$REPORT/candidate.json" \
+            --output "$REPORT/report.json" --summary "$REPORT/summary.md"
+          cat "$REPORT/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: api-compatibility-report
+          path: api-compatibility-report/
+          if-no-files-found: warn
