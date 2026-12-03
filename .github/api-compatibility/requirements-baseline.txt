@@ -1,0 +1,2 @@
+# Published stable baseline; review baseline.json when updating this pin.
+route4me @ https://files.pythonhosted.org/packages/cc/b2/e9372ec2424339ca2440987531b4cacd0729fbd30fd9d57a770dca799262/route4me-1.0.0-py3-none-any.whl --hash=sha256:0d6bbc7833eace3fc88ce32162571a7e29fa643b24c6771dd1d5ed632e5589d2
