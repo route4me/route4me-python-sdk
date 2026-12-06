@@ -106,6 +106,7 @@ jobs:
       - name: pytest
         run: >-
           pytest
+          tests benchmarks
           --cov=route4me
           --cov-report=xml
           --cov-report=term-missing
@@ -242,6 +243,27 @@ jobs:
           "$RUNNER_TEMP/api-compatibility/baseline-env/bin/python" -m pip install --no-deps \
             "$RUNNER_TEMP"/api-compatibility/baseline/*.whl
           cp .github/api-compatibility/baseline.json api-compatibility-report/baseline-pin.json
+
+      - name: Verify offline request fixtures with both installed wheels
+        working-directory: ${{ runner.temp }}
+        run: |
+          for wheel in baseline candidate; do
+            "$RUNNER_TEMP/api-compatibility/$wheel-env/bin/python" -I - "$GITHUB_WORKSPACE/benchmarks" <<'PY'
+          import sys
+          import unittest
+          from importlib.metadata import distribution
+
+          sys.path.insert(0, sys.argv[1])
+          from request_baseline import artifact_info, deny_network
+
+          sys.addaudithook(deny_network)
+          import route4me
+
+          print(artifact_info(distribution("route4me"), route4me.__file__))
+          suite = unittest.defaultTestLoader.discover(sys.argv[1])
+          sys.exit(not unittest.TextTestRunner().run(suite).wasSuccessful())
+          PY
+          done
 
       # Run outside the checkout so imports come from the installed wheels.
       # Snapshot collection disables sockets before importing either SDK.
