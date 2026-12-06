@@ -66,7 +66,7 @@ def deny_network(event, _args):
         raise RuntimeError("Network access is disabled in the request benchmark")
 
 
-def main():
+def main(workload_factory=None, harness_files=("request_baseline.py", "request_workloads.py"), describe_size=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["time", "allocations"], required=True)
     parser.add_argument("--worker-type", required=True, help="Machine type, e.g. e2-standard-2")
@@ -83,7 +83,9 @@ def main():
 
     sys.addaudithook(deny_network)
     import route4me
-    from request_workloads import make_workloads
+    if workload_factory is None:
+        from request_workloads import make_workloads
+        workload_factory = make_workloads
 
     installed = metadata.distribution("route4me")
     try:
@@ -97,7 +99,7 @@ def main():
         "source_revision": args.source_revision,
         "harness_sha256": {
             name: hashlib.sha256(Path(__file__).with_name(name).read_bytes()).hexdigest()
-            for name in ("request_baseline.py", "request_workloads.py")
+            for name in harness_files
         },
         "worker_type": args.worker_type,
         "platform": platform.platform(),
@@ -113,7 +115,9 @@ def main():
         "measurements": [],
     }
     for size in args.sizes:
-        with make_workloads(size) as workloads:
+        if describe_size is not None:
+            report.setdefault("input_details", {})[size] = describe_size(size)
+        with workload_factory(size) as workloads:
             for name, operation in workloads.items():
                 for _ in range(args.warmups):
                     operation()
