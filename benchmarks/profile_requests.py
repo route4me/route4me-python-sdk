@@ -11,8 +11,22 @@ from request_baseline import deny_network, summary
 
 
 def clean_single_pass(value):
+    """Remove generator overhead while preserving its exception boundary.
+
+    The baseline generator wraps StopIteration escaping recursive element
+    cleaning as RuntimeError (PEP 479). Iterator acquisition and normal
+    exhaustion are outside that boundary and must retain their behavior.
+    Keep isinstance and items()/iteration dispatch for subclass inputs.
+    """
     if isinstance(value, list):
-        result = [element for item in value if (element := clean_single_pass(item)) is not None]
+        result = []
+        for item in value:
+            try:
+                element = clean_single_pass(item)
+            except StopIteration as exc:
+                raise RuntimeError("generator raised StopIteration") from exc
+            if element is not None:
+                result.append(element)
         return result if result else None
     if isinstance(value, dict):
         result = {}
