@@ -3,10 +3,23 @@
 import unittest
 from urllib.parse import parse_qs, urlsplit
 
+from extra_baseline import items_per_call
+from request_baseline import timing_metrics
 from transport_workloads import PAGE_SIZE, transport_cases, transfer_counts
 
 
 class TransferTests(unittest.TestCase):
+    def test_reported_first_page_cost_uses_returned_rows(self):
+        times = {"wall_ns_per_call": [9600], "cpu_ns_per_call": [6400]}
+        for size, expected_rows in ((0, 0), (1, 1), (PAGE_SIZE, PAGE_SIZE), (1024, PAGE_SIZE)):
+            with self.subTest(size=size), transport_cases(size) as (ops, _, _upload):
+                count = items_per_call("page_first", size)
+                self.assertEqual(count, expected_rows)
+                self.assertEqual([row["id"] for row in ops["page_first"]()], list(range(expected_rows)))
+                self.assertEqual(items_per_call("page_all", size), size)
+                rate = timing_metrics(times, count)["median_cpu_ns_per_item"]
+                self.assertEqual(rate, 6400 / expected_rows if expected_rows else None)
+
     def test_paging_order_offsets_and_eager_results(self):
         size = PAGE_SIZE + 1
         with transport_cases(size) as (ops, session, _):

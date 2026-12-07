@@ -21,7 +21,7 @@ export PYTHONHASHSEED=0
 
 Pass `--source-revision` for a source-built wheel. The default sizes are 0, 1, 32, 256 and 1024 input rows. Each workload warms up three times. Timing collects nine samples of ten calls each. The separate allocation process collects nine single-call peaks with Python's allocation tracer. Input generation and client setup are outside the samples. DNS and socket connections are disabled inside the runner.
 
-Each result includes the raw samples, median, median absolute deviation, package versions and harness digests. Time is measured per call, with process CPU time per input row for nonempty cases. Allocation results are peak traced Python bytes per call. Compare like-sized workloads and inspect sample variability before proposing an SDK change. CI exercises the fixture behavior and sampler arithmetic with deterministic inputs. Performance measurements are run separately.
+Each result includes the raw samples, median, median absolute deviation, package versions and harness digests. Time is measured per call, with process CPU time per row when the call processes rows. Allocation results are peak traced Python bytes per call. Compare like-sized workloads and inspect sample variability before proposing an SDK change. CI exercises the fixture behavior and sampler arithmetic with deterministic inputs. Performance measurements are run separately.
 
 ## Other workloads
 
@@ -33,4 +33,8 @@ Use the same two installed environments for the following scripts. They write JS
 | `lifecycle_baseline.py` | Fresh-process import, client startup, client and result lifetime, and fixed work across independent clients. Use `--worker-type TYPE --samples 5 --records 64 --calls 8 --workers 1 4`. |
 | `profile_requests.py` | SDK traversal call counts for 1,024 items and paired CPU samples of the current and experimental constraint-cleaning implementations, with alternating order. It takes no arguments. |
 
-Page workloads distinguish the first eager page, all pages, and 1 ms of simulated delay per page. Transfer sizes count body bytes and omit headers. GPS and file row adapters measure optional preparation a caller might do before sending data. The SDK's current bulk calls are measured separately. Use per-call figures for validation and logging, whose field counts stay fixed as the row workloads grow. Client concurrency samples include client and executor setup. Review the raw per-call and per-sample data before generalizing a result to other workloads.
+Page workloads distinguish the first eager page, all pages, and 1 ms of simulated delay per page. Transfer sizes count body bytes and omit headers. GPS and file row adapters measure optional preparation a caller might do before sending data. The SDK's current bulk calls are measured separately.
+
+In request and transfer reports, `items` is the fixture size and `items_per_call` is the denominator for per-item CPU time. A first-page call processes up to one page even when the fixture contains more rows. Fixed validation and logging calls have no row input, so use their per-call figures. Per-item CPU time is null when the call processes zero rows or has no row input.
+
+Client concurrency samples include client and executor setup. Review the raw per-call and per-sample data before generalizing a result to other workloads.
