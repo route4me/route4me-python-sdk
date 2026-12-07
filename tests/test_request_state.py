@@ -114,6 +114,34 @@ def test_validated_params_leaves_the_resource_unchanged(client):
     assert "route_id" not in client.route.params
 
 
+def test_get_params_returns_a_live_dictionary_per_resource(client):
+    route = client.route
+    other_route = Route4Me(client.key).route
+    params = route.get_params()
+    assert isinstance(params, dict)
+
+    params["directions"] = False
+    route.member_id(42, target="param")
+
+    assert route.get_params() is params
+    assert params == {"api_key": client.key, "directions": False, "member_id": 42}
+    assert other_route.get_params() == {"api_key": client.key}
+
+
+@pytest.mark.parametrize(
+    ("requirements", "expected"),
+    [(["directions", "offset"], True), (["offset", "limit"], False), ([], True)],
+)
+def test_required_params_checks_key_presence(client, requirements, expected):
+    route = client.route
+    params = route.get_params()
+    params.update(directions=False, offset=0)
+
+    assert route.required_params(requirements) is expected
+    assert route.check_required_params(params, requirements) is expected
+    assert params == {"api_key": client.key, "directions": False, "offset": 0}
+
+
 def test_reset_clears_the_staged_optimization(client):
     client.optimization.route_name("First")
     client.address.add_address(address="x", lat=1.0, lng=2.0)
