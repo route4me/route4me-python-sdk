@@ -3,10 +3,22 @@
 import unittest
 from unittest.mock import Mock
 
+from extra_baseline import items_per_call
 import request_baseline
 
 
 class TimeSamplesTests(unittest.TestCase):
+    def test_fixed_field_workloads_report_only_per_call_cost(self):
+        times = {"wall_ns_per_call": [120, 180], "cpu_ns_per_call": [80, 120]}
+        for name in ("validation_minimal", "validation_rich", "validation_invalid",
+                     "validated_request_normal", "validated_request_debug", "retry_request_normal", "retry_request_debug"):
+            with self.subTest(workload=name):
+                count = items_per_call(name, 1024)
+                self.assertIsNone(count)
+                metrics = request_baseline.timing_metrics(times, count)
+                self.assertEqual(metrics["cpu_ns_per_call"]["median"], 100)
+                self.assertIsNone(metrics["median_cpu_ns_per_item"])
+
     def test_samples_average_each_clock_over_the_iteration_count(self):
         operation = Mock()
         wall_clock = Mock(side_effect=[100, 160, 200, 290])

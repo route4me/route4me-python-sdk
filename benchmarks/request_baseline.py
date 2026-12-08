@@ -61,12 +61,20 @@ def summary(values):
     }
 
 
+def timing_metrics(times, items_per_call):
+    metrics = {key: summary(values) for key, values in times.items()}
+    median_cpu = metrics["cpu_ns_per_call"]["median"]
+    metrics["median_cpu_ns_per_item"] = median_cpu / items_per_call if items_per_call else None
+    return metrics
+
+
 def deny_network(event, _args):
     if event in {"socket.connect", "socket.getaddrinfo", "socket.sendto", "socket.sendmsg"}:
         raise RuntimeError("Network access is disabled in the request benchmark")
 
 
-def main(workload_factory=None, harness_files=("request_baseline.py", "request_workloads.py"), describe_size=None):
+def main(workload_factory=None, harness_files=("request_baseline.py", "request_workloads.py"),
+         describe_size=None, items_per_call=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["time", "allocations"], required=True)
     parser.add_argument("--worker-type", required=True, help="Machine type, e.g. e2-standard-2")
@@ -121,13 +129,13 @@ def main(workload_factory=None, harness_files=("request_baseline.py", "request_w
             for name, operation in workloads.items():
                 for _ in range(args.warmups):
                     operation()
-                row = {"workload": name, "items": size}
+                count = size if items_per_call is None else items_per_call(name, size)
+                row = {"workload": name, "items": size, "items_per_call": count}
                 if args.mode == "time":
                     times = time_samples(
                         operation, args.samples, args.iterations, time.perf_counter_ns, time.process_time_ns
                     )
-                    row.update({key: summary(values) for key, values in times.items()})
-                    row["median_cpu_ns_per_item"] = row["cpu_ns_per_call"]["median"] / size if size else None
+                    row.update(timing_metrics(times, count))
                 else:
                     row["peak_python_bytes"] = summary(allocation_samples(operation, args.samples, tracemalloc))
                 report["measurements"].append(row)
