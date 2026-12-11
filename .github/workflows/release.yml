@@ -111,3 +111,5 @@ jobs:
             release-assets/route4me.cdx.json
           fail_on_unmatched_files: true
           generate_release_notes: true
+          # Keep hand-edited notes when a rerun appends a new generated block.
+          append_body: true
