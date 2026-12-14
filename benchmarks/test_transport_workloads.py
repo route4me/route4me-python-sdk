@@ -1,9 +1,10 @@
 """Wire and lifetime checks for the offline transfer fixtures."""
 
 import unittest
+from unittest.mock import call, patch
 from urllib.parse import parse_qs, urlsplit
 
-from extra_baseline import items_per_call
+from extra_baseline import describe_size, items_per_call
 from request_baseline import timing_metrics
 from transport_workloads import PAGE_SIZE, transport_cases, transfer_counts
 
@@ -39,6 +40,15 @@ class TransferTests(unittest.TestCase):
                 with transport_cases(size) as (ops, session, _):
                     self.assertEqual(len(ops["page_all"]()), size)
                     self.assertEqual(session.send_count, expected_count)
+
+    def test_delayed_pages_report_every_transfer_and_only_delay_page_requests(self):
+        for size, pages in ((0, 1), (PAGE_SIZE, 2), (PAGE_SIZE + 1, 2)):
+            with self.subTest(size=size), patch("transport_workloads.time.sleep") as sleep:
+                transfers = describe_size(size)["transfers"]
+                delayed = transfers["page_all_delay_1ms"]
+                self.assertEqual(len(delayed), pages)
+                self.assertEqual(delayed, transfers["page_all"])
+                self.assertEqual(sleep.call_args_list, [call(0.001)] * pages)
 
     def test_multipart_success_and_failure_preserve_caller_file(self):
         with transport_cases(1) as (ops, session, file):
