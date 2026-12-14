@@ -3,6 +3,7 @@
 import json
 import unittest
 from contextlib import contextmanager
+from io import StringIO
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
@@ -35,6 +36,22 @@ class FixtureContracts(unittest.TestCase):
                 lifecycle_baseline.make_payload(records, "repeated")
         with self.assertRaises(ValueError):
             lifecycle_baseline.make_payload(1, "unknown")
+
+    def test_row_budget_counts_only_selected_modes_and_shares_warmups(self):
+        expected = {"cold": 64, "lifecycle": 510, "concurrency": 750, "all": 1294}
+        for mode, rows in expected.items():
+            with self.subTest(mode=mode):
+                self.assertEqual(lifecycle_baseline.workload_rows(mode, 10, 4, 2, [1, 4]), rows)
+
+    def test_row_limit_rejects_warmup_overflow_before_starting_the_runner(self):
+        # The measured loops alone process 499,680 rows. Warmups and cold calls add 4,196.
+        args = ["--worker-type", "fixture", "--calls", "30", "--samples", "1", "--workers", "1"]
+        with patch.object(lifecycle_baseline.tracemalloc, "is_tracing", return_value=False):
+            self.assertEqual(lifecycle_baseline.parse_args(args + ["--records", "1377"]).records, 1377)
+        with patch("sys.stderr", new_callable=StringIO) as stderr, self.assertRaises(SystemExit) as error:
+            lifecycle_baseline.parse_args(args + ["--records", "1388"])
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("500000-row aggregate work bound", stderr.getvalue())
 
     def test_concurrency_partitions_preserve_fixed_total_work(self):
         self.assertEqual(lifecycle_baseline.partition_calls(8, 1), [8])
