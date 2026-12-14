@@ -24,9 +24,14 @@ from pathlib import Path
 from threading import Barrier
 
 
+SHAPES = ("repeated", "distinct", "mixed")
+COLD_RECORDS = 8
+COLD_REPEATS = 3
+
+
 def make_payload(records, shape):
     """Keep payload length and values equal while varying extra field names."""
-    if shape not in ("repeated", "distinct", "mixed"):
+    if shape not in SHAPES:
         raise ValueError("shape must be repeated, distinct or mixed")
     if isinstance(records, bool) or not isinstance(records, int) or records < 1 or records > 2048:
         raise ValueError("records must be an integer between 1 and 2048")
@@ -223,7 +228,7 @@ def cold_child():
     # Import the transport helper before timing construction so its own module
     # initialization is not mislabeled SDK client construction.
     import request_workloads  # noqa: F401
-    payload = make_payload(8, "repeated")
+    payload = make_payload(COLD_RECORDS, "repeated")
     start_wall, start_cpu = time.perf_counter_ns(), time.process_time_ns()
     with offline_client(payload) as client:
         construct_cpu = time.process_time_ns() - start_cpu
@@ -235,14 +240,14 @@ def cold_child():
         access_wall = time.perf_counter_ns() - start_wall
         memory["after_resource_access"] = rss()
         start_wall, start_cpu = time.perf_counter_ns(), time.process_time_ns()
-        resource.get_routes(limit=8, offset=0)
+        resource.get_routes(limit=COLD_RECORDS, offset=0)
         first_cpu = time.process_time_ns() - start_cpu
         first_wall = time.perf_counter_ns() - start_wall
         memory["after_first_mocked_call"] = rss()
         repeated_wall, repeated_cpu = [], []
-        for _ in range(3):
+        for _ in range(COLD_REPEATS):
             start_wall, start_cpu = time.perf_counter_ns(), time.process_time_ns()
-            resource.get_routes(limit=8, offset=0)
+            resource.get_routes(limit=COLD_RECORDS, offset=0)
             repeated_cpu.append(time.process_time_ns() - start_cpu)
             repeated_wall.append(time.perf_counter_ns() - start_wall)
         memory["after_repeated_mocked_calls"] = rss()
@@ -254,7 +259,7 @@ def cold_child():
                       "first_mocked_call_wall_ns": first_wall, "first_mocked_call_cpu_ns": first_cpu,
                       "repeated_mocked_call_wall_ns_samples": repeated_wall,
                       "repeated_mocked_call_cpu_ns_samples": repeated_cpu,
-                      "rss_by_phase": memory, "fixture_records": 8,
+                      "rss_by_phase": memory, "fixture_records": COLD_RECORDS,
                       "hash_seed": os.environ.get("PYTHONHASHSEED", "random")}))
 
 
@@ -279,10 +284,23 @@ def cold_samples(samples, timeout=20):
     return result
 
 
-def main():
-    if sys.argv[1:] == ["--cold-child"]:
-        cold_child()
-        return
+def workload_rows(mode, records, calls, samples, workers):
+    """Count all returned rows, including warmups and fresh interpreter calls."""
+    cold_rows = samples * COLD_RECORDS * (1 + COLD_REPEATS)
+    if mode == "cold":
+        return cold_rows
+
+    calls_per_shape = 1  # One warmup shared by all samples.
+    if mode in ("all", "lifecycle"):
+        calls_per_shape += 2 * samples * calls  # Retain and discard.
+    if mode in ("all", "concurrency"):
+        # One control plus one fixed-size batch for each worker count.
+        calls_per_shape += (1 + len(workers)) * samples * calls
+    rows = len(SHAPES) * records * calls_per_shape
+    return rows + cold_rows if mode == "all" else rows
+
+
+def parse_args(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=["all", "cold", "lifecycle", "concurrency"], default="all")
     parser.add_argument("--worker-type", required=True)
@@ -291,7 +309,7 @@ def main():
     parser.add_argument("--records", type=int, default=64)
     parser.add_argument("--calls", type=int, default=8)
     parser.add_argument("--workers", nargs="+", type=int, default=[1, 4])
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     if not 1 <= args.samples <= 15 or not 1 <= args.records <= 2048:
         parser.error("samples must be 1..15 and records 1..2048")
     try:
@@ -301,10 +319,18 @@ def main():
         parser.error(str(exc))
     if len(set(args.workers)) != len(args.workers):
         parser.error("worker counts must be distinct")
-    if args.records * args.calls * args.samples * (9 + 3 * len(args.workers)) > 500000:
+    if workload_rows(args.mode, args.records, args.calls, args.samples, args.workers) > 500000:
         parser.error("workload exceeds the 500000-row aggregate work bound")
     if tracemalloc.is_tracing():
         parser.error("allocation tracing must be disabled at process start")
+    return args
+
+
+def main():
+    if sys.argv[1:] == ["--cold-child"]:
+        cold_child()
+        return
+    args = parse_args(sys.argv[1:])
     install_network_guard()
     artifact = installed_artifact()
     report = {
@@ -341,7 +367,7 @@ def main():
     if args.mode in ("all", "cold"):
         report["cold_samples"] = cold_samples(args.samples)
     if args.mode in ("all", "lifecycle", "concurrency"):
-        payloads = {shape: make_payload(args.records, shape) for shape in ("repeated", "distinct", "mixed")}
+        payloads = {shape: make_payload(args.records, shape) for shape in SHAPES}
         # Exactly one untimed warmup call per shape; no adaptive calibration.
         for payload in payloads.values():
             with offline_client(payload) as client:
