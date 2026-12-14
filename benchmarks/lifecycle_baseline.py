@@ -74,6 +74,8 @@ def exercise_client(client, calls, retain):
         rows += len(result)
         if retain:
             held.append(result)
+        # Rebinding on the next iteration would keep both decoded responses live.
+        del result
     return held, rows
 
 
@@ -95,6 +97,8 @@ def timed_client_calls(client, calls, wall_clock):
         result = client.route.get_routes(limit=64, offset=0)
         samples.append(wall_clock() - started)
         rows += len(result)
+        # Dispose of each response outside the next call's latency sample.
+        del result
     return rows, samples
 
 
