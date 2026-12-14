@@ -9,7 +9,14 @@ permissions:
   contents: read
 
 jobs:
+  security:
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/sdk-security.yml
+
   build:
+    needs: security
     name: Build distributions
     runs-on: ubuntu-latest
     steps:
