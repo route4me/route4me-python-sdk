@@ -90,8 +90,6 @@ def transfer_counts(size):
     with transport_cases(size) as (cases, session, _):
         session.collect = True
         for name, operation in cases.items():
-            if name == "page_all_delay_1ms":
-                continue
             session.transfers = []
             operation()
             result[name] = session.transfers
