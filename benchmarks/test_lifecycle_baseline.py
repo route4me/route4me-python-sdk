@@ -1,7 +1,9 @@
 """Offline deterministic contracts; no clocks, tracing or benchmarks run here."""
 
+import gc
 import json
 import unittest
+import weakref
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -74,6 +76,28 @@ class FixtureContracts(unittest.TestCase):
 
 
 class LifecycleContracts(unittest.TestCase):
+    def test_discarded_results_are_released_before_the_next_call(self):
+        class Rows(list):
+            pass
+
+        def get_routes(**kwargs):
+            if responses:
+                gc.collect()
+                self.assertIsNone(responses[-1]())
+            result = Rows([{"id": 1}])
+            responses.append(weakref.ref(result))
+            return result
+
+        client = SimpleNamespace(route=SimpleNamespace(get_routes=get_routes))
+        responses = []
+        self.assertEqual(lifecycle_baseline.exercise_client(client, 2, False), ([], 2))
+        self.assertEqual(len(responses), 2)
+
+        responses.clear()
+        clock = Mock(side_effect=[10, 14, 20, 28])
+        self.assertEqual(lifecycle_baseline.timed_client_calls(client, 2, clock), (2, [4, 8]))
+        self.assertEqual(len(responses), 2)
+
     def test_retain_and_drop_keep_call_count_and_results_unchanged(self):
         first = [{"id": 1}, {"id": 1}]
         second = [{"id": 2}]
